@@ -1,54 +1,69 @@
 # tiered-agent-delegation
 
-Cross-platform Agent Skill & Python 3-tier quota router that connects **Gemini App (Web & Mobile)** to your local **Windows / macOS / Linux** machine via **GemBridge + Tailscale Funnel**, letting you combine three model quota pools automatically without wasting paid API credits.
+Cross-platform Agent Skill & auto-detecting Python quota router that connects **Gemini App (Web & Mobile)** to your local **Windows / macOS / Linux** machine via **GemBridge + Tailscale Funnel**, letting you combine multiple subscriptions and API budgets automatically with optimal **Model × Harness** pairing.
 
-> 跨平台（Windows / macOS / Linux）Agent Skill 與三層額度路由腳本：透過 **GemBridge + Tailscale Funnel** 將 **Gemini App（網頁與手機）** 連線到本機電腦，由 Gemini App 擔任主架構師，並自動依序調度 Antigravity 訂閱額度與每月 Gemini API 預算來執行程式實作與測試。
+> 跨平台（Windows / macOS / Linux）Agent Skill 與自動偵測路由腳本：透過 **GemBridge + Tailscale Funnel** 將 **Gemini App（網頁與手機）** 連線到本機電腦，自動偵測電腦上已安裝的 CLI 與訂閱（`agy`、`pi`、`claude`、Gemini API Key），推薦最佳的「大模型配輕 Harness / 小模型配重 Harness」分工並自動分流額度。
 
-## Architecture & Quota Routing
+## Architecture & Auto-Detected Profiles
 
-| Role | Provider / Tool | Model (Default) | Guardrail / Reserve |
+Run `--detect` once on any machine to automatically pick the best compliant profile and save it to `~/.agent-router/config.json`:
+
+| Detected Profile | Heavy Tasks (Large Model + Lean Harness) | Routine Tasks (Small Model + Rich Harness) | Fallback |
 | :--- | :--- | :--- | :--- |
-| **Main Brain** | Gemini App (Web & Mobile) via GemBridge | Gemini App Subscription | Architecture, stage planning, test cases, diff review |
-| **Tier 1** | Antigravity CLI (`agy`) | `gemini-helium-medium` | Runs while Weekly > 5% and 5h > 5% (5% IDE reserve) |
-| **Tier 2** | Antigravity CLI (`agy`) | `claude-sonnet-5-5-medium` | Runs while Weekly > 5% and 5h > 5% (not `disabled`) |
-| **Tier 3** | `pi` CLI (`scripts/pi_run.py`) | `gemini-helium` (API Key) | Local monthly ledger (`~/.agent-router/budget-YYYY-MM.json`): $8.50 warn + `minimal` thinking, $9.50 auto-cutoff (exit `42`), auto-resets on the 1st |
+| **`ultra-pi-heavy`** (Google AI Ultra in `pi` + `agy`) | `pi` (Ultra allowance) → `gemini-4-neon` | `agy` (Antigravity quota) → `gemini-helium-medium` | `agy` Claude → `pi-api` |
+| **`pro-agy-with-claude-cli`** (Google AI Pro + `claude` CLI) | `claude` CLI (or `agy` Neon) | `agy` → `gemini-helium-medium` | `agy` Claude → `pi-api` |
+| **`pro-agy-hybrid`** (Google AI Pro + `pi` API Key) | Gemini App (Main Brain) / `agy` Neon | `agy` → `gemini-helium-medium` | `agy` Claude → `pi-api` |
+| **`api-only-or-free-agy`** (Free `agy` / API Key only) | `pi` + `GEMINI_API_KEY` → `gemini-4-neon` | `agy` free weekly / BYOK | Monthly hard cap (`$9.50`, exit `42`) |
 
-### Safety Guarantees
+### Safety & Compliance Guarantees
 
-- **No unsafe auto-approve flags**: `agy` always runs with `--mode accept-edits --disable-slash-commands` (never `--dangerously-skip-permissions`).
+- **Official subscription compliance**: Google's third-party CLI subscription login in `pi` is officially available for **Google AI Ultra** (not Pro). Never reuse Antigravity OAuth tokens or unofficial proxies inside `pi`.
+- **No unsafe auto-approve flags**: `agy` always uses `--mode accept-edits --disable-slash-commands`; `claude` always uses `--permission-mode acceptEdits` (never `--dangerously-skip-permissions`).
 - **Anti-recursion guard**: `AGENT_DELEGATED=1` and `PI_DELEGATED=1` block nested worker delegation (exit `43`).
-- **Clean state separation**: Scripts live in `~/.agents/skills/tiered-agent-delegation/scripts/`, while monthly spend ledgers live in `~/.agent-router/budget-YYYY-MM.json` so updating or sharing the skill never overwrites or leaks spend history.
-- **Zero external Python dependencies**: Uses Python 3 standard library only (`python3` / `python`).
+- **Clean state separation**: Scripts live in `~/.agents/skills/tiered-agent-delegation/scripts/`, while personal routing config (`~/.agent-router/config.json`) and monthly spend ledgers (`~/.agent-router/budget-YYYY-MM.json`) stay in `~/.agent-router/`.
+- **Zero external Python dependencies**: Pure Python 3 standard library (`python3` / `python`).
 
-## Installation
+## Installation (Two Halves)
 
-### Option 1: Install via Skills CLI
+Because Gemini App orchestrates your local machine over GemBridge, install both halves once:
+
+### 1. Install Local Scripts (Windows / macOS / Linux)
 
 ```bash
 npx skills add Bycxen/tiered-agent-delegation
 ```
 
-### Option 2: Manual Install (Windows / macOS / Linux)
+*(Or manually copy `skills/tiered-agent-delegation/` to `~/.agents/skills/tiered-agent-delegation/`.)*
 
-Copy `skills/tiered-agent-delegation/` into your user-scope skills directory:
+### 2. Teach Gemini App This Skill
 
-- **Windows**: `%USERPROFILE%\.agents\skills\tiered-agent-delegation\`
-- **macOS / Linux**: `~/.agents/skills/tiered-agent-delegation/`
+In Gemini App (Web or Mobile), ask Gemini:
 
-Then follow [`skills/tiered-agent-delegation/references/setup-guide.md`](skills/tiered-agent-delegation/references/setup-guide.md) to set up Tailscale Funnel, GemBridge, `agy`, and `pi`.
+> *"Import `https://github.com/Bycxen/tiered-agent-delegation` as a custom skill."*
+
+(Or paste `skills/tiered-agent-delegation/SKILL.md` into your Gemini Skills Manager.)
+Then follow [`skills/tiered-agent-delegation/references/setup-guide.md`](skills/tiered-agent-delegation/references/setup-guide.md) to pair GemBridge over Tailscale Funnel.
 
 ## Quick Usage
 
-Check live quota across all 3 tiers:
+Auto-detect your machine and generate `~/.agent-router/config.json`:
+
+```bash
+python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --detect
+python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --init
+```
+
+Check live quota across all tiers:
 
 ```bash
 python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --status
 ```
 
-Dispatch a scoped implementation stage:
+Dispatch a scoped implementation stage (`--task-size routine` or `--task-size heavy`):
 
 ```bash
 python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py \
+  --task-size routine \
   --label "stage-1-core" \
   --workdir "/path/to/repo" \
   --prompt-file "/tmp/stage1.txt"

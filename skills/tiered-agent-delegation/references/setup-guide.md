@@ -1,10 +1,6 @@
-# Setup Guide: Gemini App + GemBridge + 3-Tier Quota Router (Windows / macOS / Linux)
+# Setup Guide: Gemini App + GemBridge + Auto-Detecting Quota Router (Windows / macOS / Linux)
 
-Complete zero-to-one guide to connect Gemini App (Web and Mobile) to a local machine over a permanent HTTPS MCP endpoint, combining three quota pools:
-
-1. **Main Brain**: Gemini App subscription (architecture, planning, test cases, diff review).
-2. **Tier 1 and Tier 2**: Antigravity subscription via `agy` CLI (Gemini pool, then Claude pool, keeping a 5% IDE reserve).
-3. **Tier 3**: Gemini API key monthly credit via `pi` CLI (`gemini-helium`, local monthly ledger with auto-cutoff).
+Complete zero-to-one guide to connect Gemini App (Web and Mobile) to a local machine over a permanent HTTPS MCP endpoint, auto-detect installed coding CLIs and subscriptions, and route tasks across the optimal **Model x Harness** combination.
 
 ## Step 1: Prerequisites
 
@@ -16,12 +12,10 @@ Install Python 3.11+, `uv`, `git`, and optional `ripgrep` (`rg`):
   winget install --id Git.Git -e
   winget install --id BurntSushi.ripgrep.MSVC -e
   ```
-
 - **macOS (Homebrew)**:
   ```bash
   brew install uv git ripgrep
   ```
-
 - **Linux (Debian/Ubuntu)**:
   ```bash
   curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -66,7 +60,7 @@ gembridge service status
   gembridge doctor --live
   ```
 
-## Step 4: Connect GemBridge in Gemini App
+## Step 4: Connect GemBridge & Import This Skill in Gemini App
 
 1. Generate a 2-minute one-time pairing code (never paste your master token into a browser form):
    ```bash
@@ -74,44 +68,37 @@ gembridge service status
    ```
 2. Open `https://gemini.google.com/customize/connectors` -> click **+ Custom** -> paste `https://<host>.<tailnet>.ts.net/mcp` -> sign in with the pairing code.
 3. Optional: Open the connector -> **Available actions** -> set **Read only** to **Always allow**.
-4. Works on both **Gemini Web** and **Gemini Mobile App (Android / iOS)** as long as the local machine is online.
+4. **Teach Gemini App this workflow (Import Skill)**:
+   - In a Gemini App chat, ask Gemini to import this GitHub repository as a custom skill (e.g., *"Import `https://github.com/Bycxen/tiered-agent-delegation` as a skill"*), or copy `SKILL.md` into your Gemini Skills Manager.
+   - Once saved, Gemini App (both Web and Mobile) will automatically follow the detection, quota-checking, and phased delegation workflow whenever you mention `@Gembridge` and ask to delegate coding or check quotas.
 
-## Step 5: Install `agy` CLI in User Scope (Tier 1 and Tier 2)
+## Step 5: Install Local Worker CLIs (User Scope)
 
-1. Place the `agy` binary in user scope so every project can invoke it:
-   - **Windows**: `%USERPROFILE%\.local\bin\agy.exe` (ensure `%USERPROFILE%\.local\bin` is in User `PATH`)
-   - **macOS / Linux**: `~/.local/bin/agy` (`chmod +x ~/.local/bin/agy`, ensure `~/.local/bin` is in `PATH`)
-2. Sign in with your Antigravity subscription and verify quota visibility:
-   ```bash
-   agy login
-   agy usage
-   ```
+Install whichever CLIs match your subscriptions:
 
-## Step 6: Install `pi` CLI and Set `gemini-helium` (Tier 3)
+1. **Antigravity CLI (`agy`)**:
+   - Place the binary in user scope (`%USERPROFILE%\.local\bin\agy.exe` on Windows, `~/.local/bin/agy` on macOS/Linux) and ensure it is in `PATH`.
+   - For subscription mode: run `agy login` and verify `agy usage`.
+   - For BYOK Gemini API key mode (optional): set `"modelProvider": "gemini"` in `~/.gemini/antigravity-cli/settings.json` and export `GEMINI_API_KEY`.
+2. **`pi` CLI**:
+   - Install globally: `npm install -g @earendil-works/pi-coding-agent`
+   - **Google AI Ultra subscribers**: Select the official **Google AI Ultra plan** provider inside `pi` settings (independent monthly allowance, does not consume Antigravity quota).
+   - **Google AI Pro / API key users**: Configure `GEMINI_API_KEY` (do **not** reuse Antigravity OAuth tokens in `pi`), run `pi update --models`, and set `"defaultProvider": "google"`, `"defaultModel": "gemini-helium"` in `~/.pi/agent/settings.json`.
+3. **Claude Code (`claude`, optional)**:
+   - If you also hold a Claude Pro/Max subscription, install `claude` CLI and sign in; `--detect` will automatically include it for heavy-model delegation.
 
-1. Install `pi` globally (requires Node.js):
-   ```bash
-   npm install -g @earendil-works/pi-coding-agent
-   ```
-2. Configure your Gemini API key (`GEMINI_API_KEY` environment variable or `pi auth`), refresh the model catalog, and set `gemini-helium` as default in `~/.pi/agent/settings.json`:
-   ```bash
-   pi update --models
-   pi --list-models google
-   ```
-   Ensure `~/.pi/agent/settings.json` contains:
-   ```json
-   {
-     "defaultProvider": "google",
-     "defaultModel": "gemini-helium"
-   }
-   ```
+## Step 6: Install Local Skill Files & Run Auto-Detection
 
-## Step 7: Place Scripts and Verify 3-Tier Router
-
-Keep this skill folder in user scope at `~/.agents/skills/tiered-agent-delegation/` (works on Windows, macOS, and Linux; avoids `.gemini/` which GemBridge blocks as a sensitive directory). Monthly budget ledgers are stored separately in `~/.agent-router/budget-YYYY-MM.json` so updating the skill never overwrites spend history.
-
-Verify all three tiers in one command:
+Install the local skill files into `~/.agents/skills/tiered-agent-delegation/`:
 
 ```bash
+npx skills add Bycxen/tiered-agent-delegation
+```
+
+Then run auto-detection to inspect your machine and generate your personalized `~/.agent-router/config.json`:
+
+```bash
+python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --detect
+python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --init
 python3 ~/.agents/skills/tiered-agent-delegation/scripts/agent_run.py --status
 ```
